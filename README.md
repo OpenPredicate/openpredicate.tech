@@ -33,9 +33,10 @@ npm install
 npm start          # build, then serve on http://localhost:4173
 npm run build      # render into dist/
 npm test           # build, then check the built site
+npm run check      # format, lint, build and test: what CI requires
 ```
 
-Node 22 or newer. `npm test` asserts that every page and asset exists, that no internal link is
+Node 22 or newer (`.nvmrc` pins what Netlify builds with). `npm test` asserts that every page and asset exists, that no internal link is
 dead, that no template expression leaked into the output, that the operator reference covers every
 operator in `x-profiles`, and that the playground's validator really accepts and rejects the right
 filters.
@@ -127,9 +128,18 @@ repository](https://github.com/OpenPredicate/open-predicate) and are vendored he
 remembering it.
 
 **It is noticed.** [`.github/workflows/sync-spec.yml`](./.github/workflows/sync-spec.yml) checks the
-upstream releases once a day. When the latest tag is not the one the site records, it syncs, builds,
-tests, and opens a pull request with the diff. Merging is a human's call, and the workflow can be
-run on demand from the Actions tab against any tag or branch.
+upstream releases once a day, and the spec's release workflow dispatches it straight away when it
+holds a `SITE_SYNC_TOKEN` (a fine-grained token with *Actions: write* on this repository). When the
+latest tag is not the one the site records, it syncs, builds, tests, and opens a pull request with
+the diff. Merging is a human's call, and the workflow can be run on demand from the Actions tab
+against any tag or branch.
+
+**It is checked before it is released.** The spec repository's CI builds this site against every
+spec pull request — `node sync.mjs --from <checkout>` reads a local tree instead of GitHub — and
+runs `npm test`. A spec change that would break the site, or leave a hand-written page citing a
+section that no longer exists, fails there rather than in the sync PR. When a spec change needs a
+site change, push a branch here with the same name as the spec PR's; its CI uses that branch
+instead of `main`.
 
 **It is one command.** Nothing about the version is typed:
 

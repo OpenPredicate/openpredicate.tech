@@ -13,6 +13,10 @@ on:
   pull_request:
   push:
     branches: [main]
+  # sync-spec.yml dispatches this on the branch it opens. A pull request opened with
+  # GITHUB_TOKEN triggers no workflows, so without it the sync PR would never get the
+  # `check` that main's ruleset requires.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,25 +27,29 @@ concurrency:
 
 jobs:
   test:
-    name: Build and test
+    name: Format, lint, build and test
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
       - run: npm test
 
   layout:
     name: Layout and accessibility
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
 
@@ -66,3 +74,19 @@ jobs:
           exit 1
 
       - run: npm run test:layout
+
+  # The one job main's ruleset requires. It stands for the others, so adding or renaming a
+  # job above never means editing the ruleset.
+  check:
+    name: check
+    if: always()
+    needs: [test, layout]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
