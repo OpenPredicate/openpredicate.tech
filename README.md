@@ -114,11 +114,26 @@ track letting a wide `<pre>` stretch the page past the viewport, a `minmax(380px
 fit a 342px container, a copy button left `opacity: 0` until `:hover` on devices that never hover,
 and four colour pairs under 4.5:1. All four were confirmed to fail the suite when reintroduced.
 
-It drives Chrome over the DevTools Protocol through [`lib/browser.mjs`](./lib/browser.mjs) — about
-sixty lines, no driver dependency. Chrome's `--window-size` silently clamps to 500px, so the
-viewport is set through `Emulation` instead; a screenshot taken at `--window-size=390` is not a
-390px render, and trusting one is how the overflow bug survived a visual check. Set `CHROME_PATH` to
-pick a binary. With no browser present the suite fails rather than skipping.
+It drives Chrome over the DevTools Protocol through [`lib/browser.mjs`](./lib/browser.mjs), with no
+driver dependency. Chrome's `--window-size` silently clamps to 500px, so the viewport is set through
+`Emulation` instead; a screenshot taken at `--window-size=390` is not a 390px render, and trusting
+one is how the overflow bug survived a visual check. Set `CHROME_PATH` to pick a binary; if it
+points nowhere, the suite says so rather than falling back to another Chrome. With no browser
+present the suite fails rather than skipping.
+
+On a Mac, the installed Google Chrome is found on its own, and the suite takes about as long as on
+CI (under 30 seconds):
+
+```bash
+npm run test:layout
+# or, to pin the binary:
+CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" npm run test:layout
+```
+
+It runs headless in a throwaway profile, so an open Chrome window is unaffected. If Chrome can't be
+driven — it exits, or never opens its DevTools port — the suite fails within 15 seconds and quotes
+what Chrome printed. [`test-browser.mjs`](./test-browser.mjs), part of `npm test`, holds the driver
+to that with fake browsers that fail in each of those ways.
 
 ### Tracking the specification
 

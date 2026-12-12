@@ -58,7 +58,7 @@ before(async () => {
   assert.ok(findChrome(), "No Chrome or Chromium found. Install one, or set CHROME_PATH.");
   server = await serve(0);
   const origin = `http://127.0.0.1:${server.address().port}`;
-  browser = await launch(9223);
+  browser = await launch();
 
   const look = (path, opts) => browser.measure(`${origin}${path}`, { expression: AUDIT, ...opts });
 
