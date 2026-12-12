@@ -18,6 +18,7 @@ import test from "node:test";
 import * as esbuild from "esbuild";
 
 import { SITE } from "./lib/layout.mjs";
+import { PROBLEMS } from "./lib/problems.mjs";
 
 const SCHEMA = `schema/v${SITE.grammarVersion}/open-predicate-schema.json`;
 
@@ -122,8 +123,16 @@ test("the versioned URL is the raw schema, and complete on its own", async () =>
  */
 test("the displayed version matches the vendored specification", async () => {
   const record = JSON.parse(await readFile("content/spec-version.json", "utf8"));
-  assert.equal(SITE.releaseVersion, record.release, "SITE.releaseVersion is not what sync recorded");
-  assert.equal(SITE.grammarVersion, record.grammar, "SITE.grammarVersion is not what sync recorded");
+  assert.equal(
+    SITE.releaseVersion,
+    record.release,
+    "SITE.releaseVersion is not what sync recorded",
+  );
+  assert.equal(
+    SITE.grammarVersion,
+    record.grammar,
+    "SITE.grammarVersion is not what sync recorded",
+  );
 
   // The changelog is fetched separately from the schema, so agreeing with it is
   // real evidence that both came from the same upstream ref.
@@ -205,7 +214,10 @@ test("the FAQ a crawler reads is the FAQ a reader sees", async () => {
   assert.ok(faq, "the guide has no FAQPage node");
   assert.ok(faq.mainEntity.length >= 6, "too few questions to be worth the markup");
 
-  const text = html.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ");
+  const text = html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ");
   for (const { name, acceptedAnswer } of faq.mainEntity) {
     assert.ok(text.includes(name), `question not on the page: "${name}"`);
     // The first clause of each answer is enough to prove it is the same answer.
@@ -256,11 +268,24 @@ test("internal links point at pages that exist", async () => {
   assert.deepEqual(failures, [], `dead internal links:\n  ${failures.join("\n  ")}`);
 });
 
+// The spec's own prose may say "undefined" (SPEC.md §2.3 does, of duplicate member names), so
+// a page that renders a vendored document may carry the word as often as that document does,
+// and no more. Anything beyond that came from an interpolation.
+const RENDERS = {
+  "spec/index.html": "content/SPEC.md",
+  "changelog/index.html": "content/CHANGELOG.md",
+};
+const count = (text, word) => text.split(word).length - 1;
+
 test("no page leaks an unresolved template expression", async () => {
   for (const p of PAGES) {
     const html = await read(p);
     assert.ok(!html.includes("${"), `unresolved template literal in ${p}`);
-    assert.ok(!html.includes("undefined"), `the string "undefined" appears in ${p}`);
+    const allowed = RENDERS[p] ? count(await readFile(RENDERS[p], "utf8"), "undefined") : 0;
+    assert.ok(
+      count(html, "undefined") <= allowed,
+      `the string "undefined" appears in ${p} more often than in the document it renders`,
+    );
   }
 });
 
@@ -268,8 +293,55 @@ test("the operator reference covers every operator in x-profiles", async () => {
   const schema = JSON.parse(await read(SCHEMA));
   const html = await read("operators/index.html");
   for (const name of Object.values(schema["x-profiles"]).flat()) {
-    assert.ok(html.includes(`id="op-${name.slice(1)}"`), `operator missing from reference: ${name}`);
+    assert.ok(
+      html.includes(`id="op-${name.slice(1)}"`),
+      `operator missing from reference: ${name}`,
+    );
   }
+});
+
+/*
+ * The pages below are written by hand, so they are the part of the site that can fall behind
+ * the specification. Each of these fails in the sync PR when a release moves something they
+ * depend on, and in the spec repository's CI before that change even merges.
+ */
+const specSections = (spec) =>
+  new Set([...spec.matchAll(/^#{2,3} (\d+(?:\.\d+)?)\.? /gm)].map((m) => m[1]));
+
+test("every § the site cites by hand exists in the vendored SPEC.md", async () => {
+  const sections = specSections(await readFile("content/SPEC.md", "utf8"));
+  const sources = [
+    "README.md",
+    "build.mjs",
+    "sync.mjs",
+    ...(await readdir("lib")).map((f) => `lib/${f}`),
+  ];
+  const missing = [];
+  for (const file of sources) {
+    const text = await readFile(file, "utf8");
+    for (const m of text.matchAll(/(.{0,24})§ ?(\d+(?:\.\d+)*)/g)) {
+      // A § after another document's name points into that document, not the spec.
+      if (/(RFC ?\d+|ECMA-\d+|BCP ?\d+|COMPARISON)\S*\s*$/i.test(m[1])) continue;
+      if (!sections.has(m[2])) missing.push(`${file}: §${m[2]}`);
+    }
+  }
+  assert.deepEqual(
+    missing,
+    [],
+    `sections cited that SPEC.md does not have:\n  ${missing.join("\n  ")}`,
+  );
+});
+
+test("the problem pages are exactly the error conditions SPEC.md §8 defines", async () => {
+  const spec = await readFile("content/SPEC.md", "utf8");
+  const errors = spec.slice(spec.search(/^## 8\. /m), spec.search(/^## 9\. /m));
+  const conditions = [...errors.matchAll(/^\| `([a-z-]+)` \|/gm)].map((m) => m[1]);
+  assert.ok(conditions.length > 0, "found no error-condition table in SPEC.md §8");
+  assert.deepEqual(
+    PROBLEMS.map((p) => p.slug).sort(),
+    conditions.sort(),
+    "lib/problems.mjs and SPEC.md §8 list different error conditions",
+  );
 });
 
 test("every problem page states its own type URI", async () => {

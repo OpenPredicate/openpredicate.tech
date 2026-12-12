@@ -157,7 +157,9 @@ test("hover-revealed controls are restored where there is no hover", () => {
       checked++;
       if (c.opacity === 1) continue; // visible anyway; nothing to restore
       if (!c.restoredWithoutHover) {
-        failures.push(`${path}: ${c.sel} is hidden until :hover and no (hover: none) rule shows it`);
+        failures.push(
+          `${path}: ${c.sel} is hidden until :hover and no (hover: none) rule shows it`,
+        );
       }
     }
   }

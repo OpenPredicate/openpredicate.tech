@@ -1,0 +1,9 @@
+node_modules
+dist
+package-lock.json
+# Vendored from OpenPredicate/open-predicate by sync.mjs; formatted upstream, never here.
+content/SPEC.md
+content/CHANGELOG.md
+content/COMPARISON.md
+content/*.json
+static/schema

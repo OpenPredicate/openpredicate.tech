@@ -7,16 +7,27 @@
   "license": "MIT",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node build.mjs && node --test test.mjs",
+    "test": "node build.mjs && node --test test.mjs .claude/hooks/guard.test.mjs",
     "test:layout": "node build.mjs && node --test test-layout.mjs",
     "test:all": "npm test && npm run test:layout",
     "sync": "node sync.mjs",
-    "start": "npm run build && node serve.mjs"
+    "start": "npm run build && node serve.mjs",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run format:check && npm run lint && npm test"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "esbuild": "^0.28.2",
-    "marked": "^15.0.6"
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
+    "marked": "^15.0.6",
+    "prettier": "^3.10.2"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

@@ -6,21 +6,32 @@
  * is deliberately a separate step from the build: a build never reaches the
  * network, so it is reproducible and cannot be broken by a push upstream.
  *
- *   node sync.mjs              # from main
- *   node sync.mjs v0.6.0       # from a tag
+ *   node sync.mjs                          # from main
+ *   node sync.mjs v0.6.0                   # from a tag
+ *   node sync.mjs --from ../open-predicate # from a local checkout, e.g. a spec PR in CI
  *
  * Nothing about the version is typed here. The grammar version is read out of
  * the schema's own `$id` and decides where the schema is written, so a release
  * that moves the grammar adds a directory instead of overwriting a published
- * one — those URLs are immutable (SPEC.md §10). The release version comes from
+ * one — those URLs are immutable (SPEC.md §9). The release version comes from
  * the tag, or from the changelog when syncing an untagged branch. Both are
  * recorded in content/spec-version.json, which is what lib/layout.mjs reads.
  */
 
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 
-const ref = process.argv[2] ?? "main";
+// `--from <dir>` reads a local checkout instead of GitHub. The spec repository's CI uses it to
+// build this site against a pull request before it merges, so a spec change that would break
+// the site fails there, where it is cheap to fix, rather than in the sync PR after a release.
+const args = process.argv.slice(2);
+const fromAt = args.indexOf("--from");
+const fromDir = fromAt === -1 ? null : args.splice(fromAt, 2)[1];
+if (fromAt !== -1 && !fromDir) {
+  console.error("--from needs a directory: node sync.mjs --from ../open-predicate");
+  process.exit(1);
+}
+const ref = args[0] ?? (fromDir ? "local" : "main");
 const base = `https://raw.githubusercontent.com/OpenPredicate/open-predicate/${ref}`;
 
 const SCHEMA = "open-predicate-schema.json";
@@ -36,6 +47,7 @@ const FILES = {
 };
 
 async function fetchText(from) {
+  if (fromDir) return readFile(join(resolve(fromDir), from), "utf8");
   const url = `${base}/${from}`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} — ${url}`);

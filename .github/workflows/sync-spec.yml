@@ -22,6 +22,8 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  # To dispatch ci.yml on the PR's branch; see the last step.
+  actions: write
 
 concurrency:
   group: sync-spec
@@ -31,11 +33,11 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Decide what to sync
@@ -80,6 +82,7 @@ jobs:
 
       - name: Open a pull request
         if: steps.target.outputs.changed == 'true'
+        id: pr
         uses: peter-evans/create-pull-request@v7
         with:
           branch: sync/spec-${{ steps.target.outputs.ref }}
@@ -105,3 +108,12 @@ jobs:
             - The rendered diff on `/spec/` and `/changelog/`, via `npm start`.
 
             Opened by [`sync-spec.yml`](.github/workflows/sync-spec.yml).
+
+      # A pull request opened with GITHUB_TOKEN starts no workflows, so CI would never report
+      # the `check` that main's ruleset requires. workflow_dispatch is the one event that token
+      # may trigger, and a run on the branch reports against the PR's head commit.
+      - name: Run CI on the pull request
+        if: steps.target.outputs.changed == 'true' && steps.pr.outputs.pull-request-operation != 'none'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run ci.yml --ref "sync/spec-${{ steps.target.outputs.ref }}"
