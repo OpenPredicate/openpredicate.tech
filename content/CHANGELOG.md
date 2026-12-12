@@ -7,6 +7,165 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-12
+
+**Two requirements stated, and the tools to check an implementation against them.** Operands MUST
+be bound rather than concatenated into a statement, and a filter with a duplicate member name MUST
+be rejected
+([`decisions/0002`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0002-compilation-safety-and-duplicate-members.md)).
+The second is the only change a caller can see, and it is why this is a minor release rather than a
+patch: a filter with a duplicate member name had no defined meaning before and is now rejected. The
+grammar is unchanged, the schema is byte-identical and the `$id` still names `v0.4.0`.
+
+The rest is for whoever implements the specification, increasingly a coding agent. Conformance
+vectors for `core` and a runner (`npx @open-predicate/open-predicate conformance`) let an
+implementation check itself, hostile operands included. A Spectral ruleset holds an API's search
+operations to the grammar. An Agent Skill and an `AGENTS.md` block tell a coding agent how to build a
+search endpoint or an MCP search tool. The release also carries the measurement of the agent claim,
+with the prose corrected to match it, and fixes to the OpenAPI 3.2 example and the example MCP
+server's error mapping.
+
+### Changed
+
+- **Operands MUST be bound, and duplicate member names MUST be rejected.** Two normative
+  requirements the specification relied on and never stated, argued in
+  [`decisions/0002`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0002-compilation-safety-and-duplicate-members.md).
+  Both were surfaced by writing the security considerations for the IANA media type registration,
+  which RFC 6838 §4.6 makes mandatory — the honest answer required stating, in a document that cites
+  `SPEC.md` as the published specification, that the specification did not address them.
+
+  [SPEC.md §7](./SPEC.md#7-safety-limits) now says that operands are caller-supplied and MUST be
+  passed to a backend as bound parameters or through its own escaping facility, and MUST NOT be
+  concatenated into a statement. The premise of this project is that a JSON predicate compiles to a
+  backend query, so this is the requirement that decides whether an implementation is safe — and it
+  appeared nowhere in the normative text. The project's position already existed everywhere else:
+  `SECURITY.md` lists an injection defect in the filter-to-SQL compiler as in scope, and
+  `experiments/filter-to-sql` has bound every operand from the start.
+
+  The same section adds the asymmetric rule for field paths, which usually cannot be bound as
+  parameters: a path MUST be resolved against the exposed field set (§3.5) and anything
+  unrecognised rejected with `unknown-field`, rather than escaped and passed through. Refusing an
+  unknown path is a whitelist; escaping one is a guess about the backend's quoting rules.
+
+  [SPEC.md §2.3](./SPEC.md#23-the-filter-document) is new and settles duplicate member names.
+  RFC 8259 §4 says names SHOULD be unique and leaves the outcome undefined otherwise, which is
+  tolerable for a document and not for a predicate: this design deliberately validates with a JSON
+  Schema and evaluates somewhere else, so two parsers see the filter. Where they resolve
+  `{"$gt": 18, "$gt": 65}` differently, the filter that was approved is not the filter that ran and
+  neither component has malfunctioned. An implementation MUST now reject a duplicate member name
+  with `malformed-query` rather than prefer an occurrence. The subsection also records that the §7
+  limits bound evaluation rather than parsing, so input must be bounded independently — a parser
+  exhausted by depth has failed before any limit applies.
+
+  **Migration.** Nothing changes for a caller except one case that never had a defined meaning: a
+  filter containing a duplicate member name was previously accepted according to whichever reading
+  the implementation's parser happened to take, and is now rejected. For an implementer, both are
+  no-ops if operands are already bound and the JSON parser already rejects duplicates; otherwise the
+  first describes a vulnerability rather than introducing one, and the second needs a check at the
+  read boundary. `JSON.parse` cannot report duplicates, so this binds the parser, not the validator
+  — which is also why no fixture can express it, as the record explains.
+
+  **The grammar is unchanged.** No operator is added, removed or altered, the schema is
+  byte-identical and the `$id` still names `v0.4.0`. Both requirements constrain implementations
+  rather than the grammar, and §9 ties the `$id` to the grammar — the same reasoning that left the
+  `$id` alone through 0.5.0 and 0.6.0.
+
+- **The agent claims in the prose now carry the measured numbers**
+  ([#21](https://github.com/OpenPredicate/open-predicate/issues/21)). README §*Exposing search to
+  an agent* said a rejection with a pointer was "enough for an agent to repair its own request in
+  one round trip", and implied that valid-but-wrong filters were what this design prevents.
+  `experiments/intent-to-filter` measured both: a rejected filter was repaired on the next turn 4%
+  of the time, and silent wrong answers were no rarer with the generated schema than with a
+  documented search string (9% against 5%). The paragraph now says so, and so does the example
+  server's README. COMPARISON.md's claim that an agent gains "a great deal" from the grammar had no
+  citation; it now cites the measurement, which contradicts it, and says the case for the design
+  rests on the other rows. Non-normative prose only.
+
+### Added
+
+- **A Spectral ruleset for APIs that use OpenPredicate**
+  ([#30](https://github.com/OpenPredicate/open-predicate/issues/30)).
+  `rulesets/openpredicate.spectral.yaml` ships in the package. It flags a search operation (`post`
+  on a path ending in `/search`, or a 3.2 `query` operation) whose body has no `filter`, whose
+  `filter` is neither the grammar nor a schema generated from it, or which documents no `400`, and
+  any `filter` query parameter. A generated schema is recognised by the `$comment` the generator
+  writes naming the grammar it was generated against. `npm run test:ruleset` lints a fixture per
+  rule that must trigger it, plus both OpenAPI examples, which must not, with Spectral pinned and run
+  through `npx`, since Spectral is not a dependency. CI runs it beside the Redocly lint.
+
+- **An Agent Skill, `skills/openpredicate/SKILL.md`**
+  ([#27](https://github.com/OpenPredicate/open-predicate/issues/27)). It gives a coding agent the
+  procedure for adding a search endpoint or an MCP search tool: generate the schema, wire it into
+  OpenAPI 3.1 or 3.2 or an MCP tool, read the body with a duplicate-aware parser (§2.3), validate in
+  two stages so each rejection gets its §8 condition, evaluate with bound operands (§7), and keep
+  the conformance runner passing. It is pinned to grammar 0.4.0 and points at the specification
+  rather than restating it, because skills are copied between repositories and outlive the version
+  they describe. It carries the README's AGENTS.md block, and a consistency test keeps the two
+  identical and the pin equal to the schema's `$id`.
+
+- **A conformance runner** ([#23](https://github.com/OpenPredicate/open-predicate/issues/23)).
+  `npx @open-predicate/open-predicate conformance --module ./evaluate.mjs` runs the vectors
+  against any implementation wrapped as `evaluate(records, filter)`, and `--url` runs them against
+  a search endpoint over HTTP. It reports each failing vector with the SPEC.md section that decides
+  it, and exits non-zero on any failure. `core.json` gains five vectors with hostile operands (§7),
+  and the runner repeats the first vector at the end, so an implementation that interpolates an
+  operand fails, and so does one whose store an interpolated `DROP TABLE` damaged. It is a
+  subcommand of the existing bin rather than a second one, because `npx` cannot choose between
+  two. `experiments/filter-to-sql/evaluate.mjs` adapts that compiler to it, and passes.
+
+- **Conformance vectors for `core`** ([#17](https://github.com/OpenPredicate/open-predicate/issues/17)).
+  `tests/fixtures/` can say whether a filter is well-formed, not whether an evaluator answers it
+  correctly, which is the part an implementer writes. [`conformance/core.json`](./conformance/core.json)
+  is a record set and filters over it, each with the exact set of record ids it selects: every
+  `core` operator, three-valued logic (§4.1), missing versus null (§4.2) and implicit AND (§4.4).
+  It is plain JSON with its own format schema, ships in the package, and
+  [`conformance/README.md`](./conformance/README.md) says how to run it. Most vectors are cases
+  from `experiments/filter-to-sql`, whose answers were derived by hand from SPEC.md; four are new.
+  That compiler passes all of them under both of its bindings, and a test keeps the two answer
+  keys from drifting apart. Rejection vectors (§8) and the other profiles are follow-ups.
+
+- **The injection requirement is checkable.**
+  `experiments/filter-to-sql/compile.test.mjs` drives five hostile operands, each carrying a unique
+  sentinel, through every operator family that takes a string operand, in both dialects. For each it
+  requires one of exactly two outcomes: the operand is refused with a `QueryProblem`, or it is bound
+  — never interpolated, and never silently dropped, since a dropped predicate widens the result set.
+  Refusal counts as the stronger answer: `$like` legitimately rejects a lone `\'` as an invalid
+  escape. Verified by mutation — making the compiler interpolate strings fails all three tests.
+
+- **`experiments/intent-to-filter/`, and its result: the agent claim does not hold.** Sixty-three
+  natural-language questions go to six search interfaces and are graded by the row sets the answers
+  return. Sixty are inherited from `experiments/filter-to-sql/cases.mjs`, whose answer key predates
+  the experiment. Every arm runs through one evaluator, and seven predictions were committed before
+  the run. On GPT-5.5 (1,890 calls) the generated filter schema answered 79% correctly, against 89%
+  for a documented search string and 86% for a bespoke JSON dialect documented only in prose, at
+  fifteen times the tokens per correct answer. It also had the highest silent-failure rate of the
+  three, which contradicts the loud-failure argument in README §*Exposing search to an agent*. Four
+  of the seven predictions are refuted. What holds up is generation: it is worth 35 points over the
+  bare narrowed grammar. The run also found the narrowing leak fixed in 0.5.0
+  ([#8](https://github.com/OpenPredicate/open-predicate/issues/8)), and two deliverability problems
+  that are not yet documented. Gemini cannot take the recursive schema at all, and OpenAI accepts
+  it but discards `$defs`, 94% of the file, unless it is dereferenced first. Raw responses are
+  committed, so `npm run intent` regenerates every number without spending anything. The run
+  itself (`npm run intent:run`) needs API keys and is not in CI. `npm run test:intent` runs the
+  pre-flight checks. The experiment adds no dependency. It calls OpenAI, Google and Groq over
+  `fetch`.
+
+### Fixed
+
+- **The example MCP server reported a misspelled operator as `unsupported-operator`**
+  ([#38](https://github.com/OpenPredicate/open-predicate/issues/38)). It validated only against
+  the generated schema, which rejects `$eqq` and an unoffered `$regex` alike. SPEC.md §8 calls an
+  unknown operator `malformed-query`, and an agent told an operator is unsupported tries another
+  rather than fixing the spelling. The server now checks the published grammar first. The demo
+  shows both cases, and a new test drives the server over stdio and checks the condition and the
+  pointer for each kind of rejection.
+- **The OpenAPI 3.2 example declared `QUERY` where 3.2 does not allow it.** It sat under the Path
+  Item's `additionalOperations`, which 3.2 reserves for methods that have no fixed field; `QUERY`
+  has one, `query`, beside `get` and `post`. The example, its header comment and the README snippet
+  extracted from it all said otherwise, so a document copied from them was invalid 3.2. All three
+  now use `query`. CI's `@redocly/cli` pin moves to 2.91.0, the release whose
+  `spec-no-invalid-additionalOperations` rule reported it.
+
 ## [0.6.2] — 2026-09-14
 
 **A packaging release, again.** The schema is still byte-identical and the `$id` still names
@@ -679,6 +838,7 @@ Initial research draft: `$and`, `$or`, `$not` over eight leaf condition types
 (`$eq`, `$ne`, `$in`, `$nin`, `$like`, `$nlike`, `$gt`/`$gte`/`$lt`/`$lte`/`$between`, `$isnull`),
 laid out as an OpenAPI `components.schemas` fragment.
 
+[0.7.0]: https://github.com/OpenPredicate/open-predicate/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/OpenPredicate/open-predicate/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/OpenPredicate/open-predicate/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/OpenPredicate/open-predicate/compare/v0.5.0...v0.6.0
