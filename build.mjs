@@ -31,6 +31,25 @@ async function emit(path, html) {
   if (!path.endsWith("404.html")) pages.push(path.endsWith(".html") ? `/${path}` : path);
 }
 
+/**
+ * A page's Markdown twin, at `<path>index.md`, for the agents that ask for a
+ * page as Markdown rather than parse its HTML. Only pages rendered from a
+ * Markdown source get one, and it is that source verbatim: converting the
+ * hand-written pages back into Markdown would make a second copy of their
+ * text that nobody maintains.
+ */
+const twins = [];
+async function emitMarkdown(path, markdown) {
+  const file = join(OUT, path, "index.md");
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, markdown);
+  twins.push(`${path}index.md`);
+}
+
+/** The <head> link that tells an agent where a page's Markdown twin is. */
+const markdownAlternate = (path) =>
+  `<link rel="alternate" type="text/markdown" href="${path}index.md" title="This page as Markdown">`;
+
 /** Repo-relative links in the vendored Markdown should stay on the site where a page exists. */
 const rewriteLink = (href) => {
   const map = {
@@ -103,6 +122,7 @@ async function buildSpec() {
         "The normative specification for filtering a search API: data model and field paths, " +
         "three-valued logic, type coercion, operator semantics, safety limits and the error model.",
       path: "/spec/",
+      head: markdownAlternate("/spec/"),
       heroClass: "has-toc",
       body: `
 <div class="wrap doc-layout">
@@ -126,6 +146,7 @@ async function buildSpec() {
 </div>`,
     }),
   );
+  await emitMarkdown("/spec/", src);
 }
 
 async function buildChangelog() {
@@ -140,6 +161,7 @@ async function buildChangelog() {
       description:
         "Every release of OpenPredicate, with a migration note for each break in the grammar.",
       path: "/changelog/",
+      head: markdownAlternate("/changelog/"),
       heroClass: "has-toc",
       body: `
 <div class="wrap doc-layout">
@@ -157,6 +179,7 @@ async function buildChangelog() {
 </div>`,
     }),
   );
+  await emitMarkdown("/changelog/", src);
 }
 
 async function buildOperators(schema) {
@@ -484,7 +507,7 @@ tool's \`inputSchema\`.
 ## Start here
 
 - [How to design a search API](${SITE.origin}/guide/): the five decisions behind a search endpoint — where the filter goes, what grammar it speaks, how to describe it to developers and to agents, how an endpoint advertises what it serves, and how to reject a filter. Includes answers to the common questions.
-- [Specification](${SITE.origin}/spec/): the normative document. Data model and field paths, three-valued logic, coercion, operator semantics, safety limits, error model, versioning.
+- [Specification](${SITE.origin}/spec/index.md): the normative document, as Markdown. Data model and field paths, three-valued logic, coercion, operator semantics, safety limits, error model, versioning. The same text as HTML is at ${SITE.origin}/spec/.
 - [Operator reference](${SITE.origin}/operators/): every operator, its operand shape and an example, generated from the schema.
 
 ## Artefacts
@@ -492,7 +515,7 @@ tool's \`inputSchema\`.
 - [The JSON Schema](${SITE.schemaUrl}): the grammar itself, served as \`application/schema+json\`. Self-contained — every \`$ref\` is internal.
 - [Error conditions](${SITE.origin}/problems/): the five reasons a filter is rejected, each a dereferenceable RFC 9457 type URI.
 - [Schema versions](${SITE.origin}/schema/): every published version, each immutable at its own URL.
-- [Changelog](${SITE.origin}/changelog/): every release, with a migration note for each break.
+- [Changelog](${SITE.origin}/changelog/index.md): every release, with a migration note for each break, as Markdown.
 
 ## Optional
 
@@ -640,9 +663,15 @@ ${urls}
   Cache-Control: public, max-age=31536000, immutable`,
   );
 
+  // Without this a Markdown twin is served as application/octet-stream, which
+  // some clients download instead of reading.
+  const markdownRules = twins.map(
+    (path) => `${path}\n  Content-Type: text/markdown; charset=utf-8`,
+  );
+
   await writeFile(
     join(OUT, "_headers"),
-    `${[`/*\n${global.map((h) => `  ${h}`).join("\n")}`, ...schemaRules].join("\n\n")}\n`,
+    `${[`/*\n${global.map((h) => `  ${h}`).join("\n")}`, ...schemaRules, ...markdownRules].join("\n\n")}\n`,
   );
 }
 

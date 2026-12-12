@@ -245,6 +245,32 @@ test("the agent-readable index points only at things that exist", async () => {
   assert.ok(full.includes("## Designing a search API"), "llms-full.txt is missing the questions");
 });
 
+test("pages rendered from Markdown have a verbatim Markdown twin that agents can find", async () => {
+  const headers = await read("_headers");
+  for (const [page, source] of [
+    ["spec/", "content/SPEC.md"],
+    ["changelog/", "content/CHANGELOG.md"],
+  ]) {
+    const twin = await read(`${page}index.md`);
+    assert.equal(twin, await readFile(source, "utf8"), `${page}index.md is not ${source} verbatim`);
+    const html = await read(`${page}index.html`);
+    assert.ok(
+      html.includes(`<link rel="alternate" type="text/markdown" href="/${page}index.md"`),
+      `${page} does not advertise its Markdown twin`,
+    );
+    assert.match(
+      headers,
+      new RegExp(`^/${page}index\\.md\\n  Content-Type: text/markdown; charset=utf-8$`, "m"),
+      `${page}index.md is not served as text/markdown`,
+    );
+  }
+  const index = await read("llms.txt");
+  assert.ok(
+    index.includes("/spec/index.md)"),
+    "llms.txt does not link the specification as Markdown",
+  );
+});
+
 test("robots.txt welcomes crawlers and points at the sitemap", async () => {
   const robots = await read("robots.txt");
   assert.match(robots, /^User-agent: \*\nAllow: \/$/m);
