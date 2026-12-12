@@ -17,15 +17,15 @@ it, generates reference pages from its schema, and serves the schema at its own 
 
 ## Commands
 
-| Task                                        | Command                                         |
-| ------------------------------------------- | ----------------------------------------------- |
-| Build and serve                             | `npm start` (http://localhost:4173)             |
-| All checks (run before saying you are done) | `npm run check`                                 |
-| Build and test the output                   | `npm test`                                      |
-| Layout and contrast in a browser            | `npm run test:layout` (needs Chrome)            |
-| Lint / format                               | `npm run lint` / `npm run format`               |
-| Pull in a spec release                      | `npm run sync -- v0.6.2`, then `npm test`       |
-| Build against a local spec checkout         | `node sync.mjs --from ../open-predicate`        |
+| Task                                        | Command                                   |
+| ------------------------------------------- | ----------------------------------------- |
+| Build and serve                             | `npm start` (http://localhost:4173)       |
+| All checks (run before saying you are done) | `npm run check`                           |
+| Build and test the output                   | `npm test`                                |
+| Layout and contrast in a browser            | `npm run test:layout` (needs Chrome)      |
+| Lint / format                               | `npm run lint` / `npm run format`         |
+| Pull in a spec release                      | `npm run sync -- v0.6.2`, then `npm test` |
+| Build against a local spec checkout         | `node sync.mjs --from ../open-predicate`  |
 
 ## How to work in this repo
 
@@ -52,7 +52,7 @@ The site must never say something the specification does not.
 - A spec release reaches the site as a PR from `sync-spec.yml` (daily, or immediately when the
   spec's release workflow dispatches it). A human merges it.
 - **Paired branches.** The spec repo's CI builds this site against every spec PR, using the
-  branch of this repo with the *same name* if one exists, else `main`. When a spec change needs
+  branch of this repo with the _same name_ if one exists, else `main`. When a spec change needs
   a site change (a new error condition needs a new problem page), push a branch here with the
   spec PR's branch name, make the site work with both the old and the new spec, and merge it
   first.

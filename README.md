@@ -16,15 +16,15 @@ URIs resolve too, one page each.
 
 ## What is here
 
-| Path | What it is |
-| --- | --- |
-| `/` | The landing page: what it is, why, the two rules, and the integration points. |
-| `/spec/` | The specification, rendered from the vendored `SPEC.md` with a sticky contents sidebar. |
-| `/operators/` | Every operator, grouped by profile — **generated from the schema at build time**. |
-| `/playground/` | Write a filter, validate it against the real grammar in the browser. |
-| `/problems/` | The five error conditions, one dereferenceable page each. |
-| `/schema/` | Every published grammar version and its immutable URL. |
-| `/changelog/` | The changelog, rendered from the vendored `CHANGELOG.md`. |
+| Path           | What it is                                                                              |
+| -------------- | --------------------------------------------------------------------------------------- |
+| `/`            | The landing page: what it is, why, the two rules, and the integration points.           |
+| `/spec/`       | The specification, rendered from the vendored `SPEC.md` with a sticky contents sidebar. |
+| `/operators/`  | Every operator, grouped by profile — **generated from the schema at build time**.       |
+| `/playground/` | Write a filter, validate it against the real grammar in the browser.                    |
+| `/problems/`   | The five error conditions, one dereferenceable page each.                               |
+| `/schema/`     | Every published grammar version and its immutable URL.                                  |
+| `/changelog/`  | The changelog, rendered from the vendored `CHANGELOG.md`.                               |
 
 ## Running it
 
@@ -47,15 +47,15 @@ Plain static HTML, rendered by [`build.mjs`](./build.mjs). No framework, no clie
 CSS pipeline — a specification site should be readable with JavaScript off, cacheable, and still
 legible in ten years. The only script that ships is the playground's.
 
-| File | Role |
-| --- | --- |
-| [`build.mjs`](./build.mjs) | Renders every page into `dist/`. Fails the build rather than publishing something misleading. |
-| [`lib/layout.mjs`](./lib/layout.mjs) | The page shell, and the single source of the site's constants — version, URLs, contact. |
-| [`lib/markdown.mjs`](./lib/markdown.mjs) | Renders the vendored spec documents, with GitHub-compatible heading anchors. |
-| [`lib/operators.mjs`](./lib/operators.mjs) | Builds the operator reference out of the schema. Throws if an operator in `x-profiles` has no definition. |
-| [`lib/validator.mjs`](./lib/validator.mjs) | Compiles the schema into a dependency-free browser validator, and self-checks it. |
-| [`lib/highlight.mjs`](./lib/highlight.mjs) | Build-time syntax highlighting for JSON, YAML and HTTP. |
-| [`lib/home.mjs`](./lib/home.mjs), [`lib/problems.mjs`](./lib/problems.mjs) | Page content. |
+| File                                                                       | Role                                                                                                      |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| [`build.mjs`](./build.mjs)                                                 | Renders every page into `dist/`. Fails the build rather than publishing something misleading.             |
+| [`lib/layout.mjs`](./lib/layout.mjs)                                       | The page shell, and the single source of the site's constants — version, URLs, contact.                   |
+| [`lib/markdown.mjs`](./lib/markdown.mjs)                                   | Renders the vendored spec documents, with GitHub-compatible heading anchors.                              |
+| [`lib/operators.mjs`](./lib/operators.mjs)                                 | Builds the operator reference out of the schema. Throws if an operator in `x-profiles` has no definition. |
+| [`lib/validator.mjs`](./lib/validator.mjs)                                 | Compiles the schema into a dependency-free browser validator, and self-checks it.                         |
+| [`lib/highlight.mjs`](./lib/highlight.mjs)                                 | Build-time syntax highlighting for JSON, YAML and HTTP.                                                   |
+| [`lib/home.mjs`](./lib/home.mjs), [`lib/problems.mjs`](./lib/problems.mjs) | Page content.                                                                                             |
 
 ### The site cannot drift from the standard
 
@@ -129,7 +129,7 @@ remembering it.
 
 **It is noticed.** [`.github/workflows/sync-spec.yml`](./.github/workflows/sync-spec.yml) checks the
 upstream releases once a day, and the spec's release workflow dispatches it straight away when it
-holds a `SITE_SYNC_TOKEN` (a fine-grained token with *Actions: write* on this repository). When the
+holds a `SITE_SYNC_TOKEN` (a fine-grained token with _Actions: write_ on this repository). When the
 latest tag is not the one the site records, it syncs, builds, tests, and opens a pull request with
 the diff. Merging is a human's call, and the workflow can be run on demand from the Actions tab
 against any tag or branch.
@@ -150,7 +150,7 @@ npm test                # then check the diff
 ```
 
 `sync.mjs` reads the grammar version out of the schema's own `$id` and writes the file to the path
-that `$id` names, so a release that moves the grammar *adds* `static/schema/vX.Y.Z/` instead of
+that `$id` names, so a release that moves the grammar _adds_ `static/schema/vX.Y.Z/` instead of
 overwriting a published one — those URLs are immutable, and `/schema/` grows a row for the new
 version on its own. The release version comes from the tag, or from the changelog when syncing an
 untagged branch. Both land in `content/spec-version.json`, which is what

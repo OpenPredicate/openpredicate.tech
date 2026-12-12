@@ -123,8 +123,16 @@ test("the versioned URL is the raw schema, and complete on its own", async () =>
  */
 test("the displayed version matches the vendored specification", async () => {
   const record = JSON.parse(await readFile("content/spec-version.json", "utf8"));
-  assert.equal(SITE.releaseVersion, record.release, "SITE.releaseVersion is not what sync recorded");
-  assert.equal(SITE.grammarVersion, record.grammar, "SITE.grammarVersion is not what sync recorded");
+  assert.equal(
+    SITE.releaseVersion,
+    record.release,
+    "SITE.releaseVersion is not what sync recorded",
+  );
+  assert.equal(
+    SITE.grammarVersion,
+    record.grammar,
+    "SITE.grammarVersion is not what sync recorded",
+  );
 
   // The changelog is fetched separately from the schema, so agreeing with it is
   // real evidence that both came from the same upstream ref.
@@ -206,7 +214,10 @@ test("the FAQ a crawler reads is the FAQ a reader sees", async () => {
   assert.ok(faq, "the guide has no FAQPage node");
   assert.ok(faq.mainEntity.length >= 6, "too few questions to be worth the markup");
 
-  const text = html.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ");
+  const text = html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ");
   for (const { name, acceptedAnswer } of faq.mainEntity) {
     assert.ok(text.includes(name), `question not on the page: "${name}"`);
     // The first clause of each answer is enough to prove it is the same answer.
@@ -260,7 +271,10 @@ test("internal links point at pages that exist", async () => {
 // The spec's own prose may say "undefined" (SPEC.md §2.3 does, of duplicate member names), so
 // a page that renders a vendored document may carry the word as often as that document does,
 // and no more. Anything beyond that came from an interpolation.
-const RENDERS = { "spec/index.html": "content/SPEC.md", "changelog/index.html": "content/CHANGELOG.md" };
+const RENDERS = {
+  "spec/index.html": "content/SPEC.md",
+  "changelog/index.html": "content/CHANGELOG.md",
+};
 const count = (text, word) => text.split(word).length - 1;
 
 test("no page leaks an unresolved template expression", async () => {
@@ -279,7 +293,10 @@ test("the operator reference covers every operator in x-profiles", async () => {
   const schema = JSON.parse(await read(SCHEMA));
   const html = await read("operators/index.html");
   for (const name of Object.values(schema["x-profiles"]).flat()) {
-    assert.ok(html.includes(`id="op-${name.slice(1)}"`), `operator missing from reference: ${name}`);
+    assert.ok(
+      html.includes(`id="op-${name.slice(1)}"`),
+      `operator missing from reference: ${name}`,
+    );
   }
 });
 
@@ -293,7 +310,12 @@ const specSections = (spec) =>
 
 test("every § the site cites by hand exists in the vendored SPEC.md", async () => {
   const sections = specSections(await readFile("content/SPEC.md", "utf8"));
-  const sources = ["README.md", "build.mjs", "sync.mjs", ...(await readdir("lib")).map((f) => `lib/${f}`)];
+  const sources = [
+    "README.md",
+    "build.mjs",
+    "sync.mjs",
+    ...(await readdir("lib")).map((f) => `lib/${f}`),
+  ];
   const missing = [];
   for (const file of sources) {
     const text = await readFile(file, "utf8");
@@ -303,7 +325,11 @@ test("every § the site cites by hand exists in the vendored SPEC.md", async () 
       if (!sections.has(m[2])) missing.push(`${file}: §${m[2]}`);
     }
   }
-  assert.deepEqual(missing, [], `sections cited that SPEC.md does not have:\n  ${missing.join("\n  ")}`);
+  assert.deepEqual(
+    missing,
+    [],
+    `sections cited that SPEC.md does not have:\n  ${missing.join("\n  ")}`,
+  );
 });
 
 test("the problem pages are exactly the error conditions SPEC.md §8 defines", async () => {

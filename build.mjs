@@ -410,11 +410,7 @@ async function buildSchemaIndex(schema) {
       <code>v${SITE.grammarVersion}</code>, because a release that ships tooling or naming changes
       leaves the <code>$id</code> where it is.
     </p>
-    ${codeBlock(
-      `curl -O ${SITE.schemaUrl}`,
-      "http",
-      { label: "Vendor it" },
-    )}
+    ${codeBlock(`curl -O ${SITE.schemaUrl}`, "http", { label: "Vendor it" })}
 
     <h2 id="versioning">What a version bump means</h2>
     <ul class="plain">
@@ -517,7 +513,12 @@ async function llmsFull() {
   const spec = await readFile("content/SPEC.md", "utf8");
   const changelog = await readFile("content/CHANGELOG.md", "utf8");
   const faq = FAQ.map(
-    ({ q, a }) => `### ${q}\n\n${a.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")}\n`,
+    ({ q, a }) =>
+      `### ${q}\n\n${a
+        .replace(/<[^>]+>/g, "")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&amp;/g, "&")}\n`,
   ).join("\n");
 
   return [
@@ -573,9 +574,17 @@ ${urls}
       "",
       "# Agents answering questions about search-API design: /llms.txt is a short",
       "# index and /llms-full.txt is the whole specification as one markdown file.",
-      ...["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-User", "PerplexityBot", "Google-Extended", "Applebot-Extended", "CCBot"].flatMap(
-        (agent) => [`User-agent: ${agent}`, "Allow: /", ""],
-      ),
+      ...[
+        "GPTBot",
+        "OAI-SearchBot",
+        "ChatGPT-User",
+        "ClaudeBot",
+        "Claude-User",
+        "PerplexityBot",
+        "Google-Extended",
+        "Applebot-Extended",
+        "CCBot",
+      ].flatMap((agent) => [`User-agent: ${agent}`, "Allow: /", ""]),
       `Sitemap: ${SITE.origin}/sitemap.xml`,
       "",
     ].join("\n"),

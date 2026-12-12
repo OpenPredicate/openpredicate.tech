@@ -36,7 +36,10 @@ function setStatus(kind, text) {
 }
 
 const escape = (s) =>
-  String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  String(s).replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+  );
 
 /**
  * Ajv reports every branch of an `anyOf` it tried. For a grammar built out of
@@ -110,7 +113,10 @@ function run() {
     return;
   }
 
-  setStatus("error", `Rejected — ${validate.errors.length} schema error${validate.errors.length === 1 ? "" : "s"}`);
+  setStatus(
+    "error",
+    `Rejected — ${validate.errors.length} schema error${validate.errors.length === 1 ? "" : "s"}`,
+  );
   els.errors.innerHTML = summarise(validate.errors)
     .map((s) => {
       const condition = conditionFor(s);
