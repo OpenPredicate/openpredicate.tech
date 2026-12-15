@@ -10,7 +10,7 @@ sentence, show it working before asking anyone to read anything, teach the two r
 people, and then get out of the way of the normative text.
 
 It also does one thing a README cannot. **It serves the schema at its own `$id`**, so
-`https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json` resolves to the file it
+`https://openpredicate.tech/schema/v0.8.0/open-predicate-schema.json` resolves to the file it
 identifies, and the `$ref` workflow the spec describes actually works. The RFC 9457 problem-type
 URIs resolve too, one page each.
 

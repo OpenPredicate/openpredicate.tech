@@ -105,8 +105,7 @@ function run() {
     setStatus("ok", "Valid against the grammar");
     els.errors.innerHTML = `<p class="hint">
       This filter is well-formed OpenPredicate. Whether a given endpoint will <em>serve</em> it is a
-      separate question: an operator outside the endpoint's advertised
-      <a href="/operators/">profiles</a> earns an
+      separate question: an operator the endpoint does not accept on that path earns an
       <a href="/problems/unsupported-operator/"><code>unsupported-operator</code></a>, and a path it
       does not expose earns an <a href="/problems/unknown-field/"><code>unknown-field</code></a>.
     </p>`;
