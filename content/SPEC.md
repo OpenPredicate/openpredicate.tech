@@ -41,19 +41,36 @@ Operators are grouped into profiles so that a server can implement a subset hone
 | `refs` | `$field` `$literal` |
 | `text` | `$search` |
 
-A conforming implementation MUST implement `core` in full. Every other profile is OPTIONAL, and MUST be implemented in full or not at all — partial profiles defeat the purpose of advertising them.
+Every profile is OPTIONAL, `core` included. An implementation MAY accept any subset of the operators, and the subset may differ from one path to another. What makes it conforming is what it does with the operators, not how many it accepts:
 
-An implementation that accepts only part of a profile is not prohibited from existing; it is prohibited from *advertising* that profile. It states what it accepts per path instead, through the `operators` member of §2.2, and omits the incomplete profile from `profiles`.
+- **An operator it accepts on a path, it implements there as §4 and §5 define it.** It MAY narrow an operand to the field's domain (§2.2), answering one outside it with `invalid-operand` (§8). It MUST NOT otherwise accept part of an operator, nor approximate one: answering `$exists` from a column that cannot tell an absent field from a null one is not conforming (§4.2).
+- **An operator it does not accept, it rejects** with an `unsupported-operator` error (§8) pointing at the clause. It MUST NOT silently ignore the clause: dropping a predicate from a filter widens the result set, which is the most dangerous possible failure mode for an authorization-adjacent filter.
+- **Where it publishes a capability document (§2.2), the document says which operators it accepts**: per path, in `operators`, and for the logical operators, in `logicalOperators`. A client learns there what it may write, before it writes anything. A client that has no document learns it from the rejection, whose `acceptedOperators` lists what is accepted where the clause was written (§8).
 
-An implementation MUST reject an operator it does not support with an `unsupported-operator` error (§8). It MUST NOT silently ignore the clause: dropping a predicate from a filter widens the result set, which is the most dangerous possible failure mode for an authorization-adjacent filter.
+A path that does not accept `$eq` does not accept the scalar shorthand either, which is `$eq` written without its operator (§4.7). Implicit AND (§4.4) is not an operator, and every implementation accepts it.
+
+A profile is a claim. The capability document's `profiles` lists a profile only where the implementation accepts all of it, and a profile MUST be implemented in full to be listed — partial profiles defeat the purpose of advertising them. `core` follows the same rule as the others. It is what a general-purpose client can expect of most endpoints, and an endpoint that accepts less still conforms. An implementation that accepts only part of a profile states what it does accept per path instead, through `operators`, and leaves the profile out of `profiles`.
 
 ### 2.2 Capability discovery
 
-An implementation SHOULD publish which profiles and fields it accepts. This specification does not mandate a location; a `capabilities` member on the collection resource, or a separate endpoint linked by a `describedby` relation, both work. The RECOMMENDED shape:
+An implementation MAY publish a capability document: which profiles and fields it accepts, and what each field holds. It is OPTIONAL, and conformance never depends on it. Where there is one, a client can tell a filter that matched nothing from one that named a value outside a field's domain (below), and learn the safety limits of §7 and the collation of §5.5. The generator (§6) writes the document from the same resource schema as the filter schema, so it costs an implementation that uses it nothing, and can't drift from the schema.
+
+An implementation that publishes the document SHOULD put it where a client finds it without being told:
+
+- **Over HTTP**, the collection is the resource whose filter is being evaluated: `/pets` for `POST /pets/search`, or for `QUERY /pets`. The document is served at one of two places, or both:
+  - `GET` on the collection's path with `/capabilities` appended (`GET /pets/capabilities`), answered `200` with a JSON body;
+  - a URL of its choosing, named by a `describedby` link relation ([RFC 8288](https://www.rfc-editor.org/rfc/rfc8288)) in a `Link` header on the responses of the collection and of its search endpoint (`POST /pets/search`, or `QUERY /pets`), the `400` responses of §8 included.
+
+  It SHOULD send the `describedby` link on those same responses even when it serves the default path. A client SHOULD try the link first, and `GET {collection}/capabilities` when there is none.
+- **Where the filter is an argument to a tool**, as in the Model Context Protocol, there is no collection URL to append to. The server offers the document through the tool protocol itself: in MCP, as a resource with media type `application/json`, readable by `resources/read`. The tool's definition SHOULD name the resource's URI under the `_meta` key `tech.openpredicate/capabilities`, so a client goes from the tool to its document without listing resources. Where a server defines one tool per collection, each tool names its own document.
+
+A client that uses the document fetches it on every cold start, so it SHOULD be cacheable. An HTTP implementation SHOULD send an `ETag` and answer a matching `If-None-Match` with `304 Not Modified`, and an MCP server SHOULD send `notifications/resources/updated` when the document changes, for a client that has subscribed to it. The document doesn't replace the recovery members of §8. A client that never fetched it still converges in one round trip.
+
+The shape:
 
 ```json
 {
-  "queryLanguage": "https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json",
+  "queryLanguage": "https://openpredicate.tech/schema/v0.8.0/open-predicate-schema.json",
   "profiles": ["core", "strings", "ranges"],
   "fields": {
     "status": {
@@ -81,7 +98,8 @@ The top-level members:
 | Member | Required | Meaning |
 | --- | --- | --- |
 | `queryLanguage` | SHOULD | The `$id` of the grammar version this endpoint implements. |
-| `profiles` | yes | The profiles implemented **in full**, per §2.1. An endpoint that accepts only part of a profile MUST NOT list it here; the per-path `operators` are where the accepted subset is stated. A client MUST therefore read `operators` rather than deriving a path's operators from `profiles`. |
+| `profiles` | yes | The profiles implemented **in full**, per §2.1. An endpoint that accepts only part of a profile MUST NOT list it here; the per-path `operators` are where the accepted subset is stated. A client MUST therefore read `operators` rather than deriving a path's operators from `profiles`. The list may be empty. |
+| `logicalOperators` | yes, where any is declined | The logical operators of §4.1 this endpoint accepts in a filter, at the top level and in every filter nested in one: a subset of `$and`, `$or`, `$nor` and `$not`. Absent means all four. A field-level `$not` (§5.13) is listed in that path's `operators` instead. |
 | `fields` | yes | One member per queryable path, described below. |
 | `limits` | SHOULD | The bounds of §7 as this endpoint enforces them. Absent means the §7 defaults apply. |
 | `filterSchema` | — | The URL of a per-resource filter schema (§6) carrying the same operators and domains, where one is published. |
@@ -90,7 +108,7 @@ Each member of `fields` describes one queryable path:
 
 | Member | Required | Meaning |
 | --- | --- | --- |
-| `operators` | yes | The operators accepted on this path. A subset of those implied by `profiles`, and the authoritative list where a profile is only partly implemented. |
+| `operators` | yes | The operators accepted on this path. This is the authoritative list: it can name operators of a profile that `profiles` leaves out, where that profile is only partly implemented. |
 | `type` | SHOULD | The JSON type of the field's value, drawn from the `$type` vocabulary of §5.10. |
 | `format` | — | A format name constraining a `type: "string"` value: `date`, `date-time`, `uuid`, and so on. |
 | `values` | SHOULD, where the domain is closed | The complete set of accepted values. |
@@ -123,6 +141,13 @@ This cannot be expressed in the schema. JSON Schema constrains a parsed instance
 duplication has already collapsed — so the requirement binds the parser, not the validator. An
 implementation whose JSON parser cannot report duplicates needs to detect them while reading the
 document, or replace the parser.
+
+The requirement binds the component that parses the filter from its bytes. Where a transport parses
+the enclosing message before the implementation receives the filter, as JSON-RPC does for an MCP
+tool call, the duplication has collapsed before the implementation sees it. The validator and the
+evaluator then read the same parsed value, so the divergence this rule prevents cannot arise
+between them, and the implementation conforms without detecting duplicates. It MUST then validate
+and evaluate that one value, rather than read the filter again by another route.
 
 **Validation precedes evaluation, and parsing precedes both.** The limits of §7 bound what an
 implementation will evaluate; they do not bound what it will parse, and a parser exhausted by
@@ -177,6 +202,10 @@ Inside `$some` and `$every` (§5.8) the paths of the nested condition resolve ag
 The schema's default path rule is permissive by design: the set of queryable fields is a property of the resource, not of the language. An implementation MUST reject a path it does not expose with an `unknown-field` error (§8), and SHOULD publish the accepted set through §2.2. Endpoints that want the field set enforced by schema validation can narrow `$defs/FieldPath` in a bundled copy — see README §*Restricting the queryable field set*.
 
 An index suffix addresses the elements of a path rather than a member beneath it, so `items[0]` is the field `items` for this purpose: exposing `items` exposes `items[0]`. A **named** member beneath it (`items[0].sku`) is a separate path and MUST be exposed on its own.
+
+Exposing an array exposes its elements, members included. A path inside a quantifier over an exposed array (§3.4) needs no exposure of its own: in `{"vaccinations": {"$some": {"vaccine": "rabies"}}}`, exposing `vaccinations` is what exposes `vaccine`, and the same holds at every depth of nested quantifiers. Equality already reaches that far, because an equality whose operand is an array or an object compares every member of it (§5.1).
+
+So an array whose elements hold a member the implementation keeps private is exposed only to the operators that reveal nothing of its members: `$size`, `$exists` and `$isNull`. An implementation MUST NOT accept `$some`, `$every`, `$hasAll`, `$eq`, `$ne`, `$in` or `$nin` on such an array, and rejects them with `unsupported-operator`. A member that the elements do not hold at all is an unknown path, and is rejected with `unknown-field` like one at the record's level.
 
 ## 4. Evaluation
 
@@ -239,7 +268,7 @@ A type mismatch resolves differently for equality than for ordering, and the dif
 
 | Operator family | Type mismatch | Why |
 | --- | --- | --- |
-| `$eq`, `$ne`, `$in`, `$nin`, `$hasAll` | **FALSE** (unequal) | Equality is structural (§5.1). A string and a number are not equal; nothing is unknown about it. So `{"notes": {"$ne": 3}}` **does** match a record whose `notes` is `"hello"`. |
+| `$eq`, `$ne`, `$in`, `$nin`, `$hasAll` | **FALSE** (unequal) | Equality is structural (§5.1). A string and a number are not equal; nothing is unknown about it. So `{"notes": {"$ne": 3}}` **does** match a record whose `notes` is `"hello"`. This is for a value that is present and not `null`: a `null` value is UNKNOWN unless the operand is `null` itself (§4.2, §5.1). |
 | `$gt`, `$gte`, `$lt`, `$lte`, `$between`, `$nbetween` | **UNKNOWN** | No ordering is defined across types (§5.2). |
 | `$like` and friends, `$regex`, `$search`, `$startsWith`, `$endsWith`, `$contains` | **UNKNOWN** | The operator is defined on strings only (§5.5, §5.6). |
 | `$some`, `$every`, `$hasAll`, `$size` | **UNKNOWN** | The operator is defined on arrays only (§5.8). |
@@ -264,7 +293,11 @@ is identical to
 
 The same rule applies to sibling operators within one constraint object: `{"age": {"$gt": 18, "$ne": 30}}` is `age > 18 AND age <> 30`. Logical operators and field constraints MAY be siblings; all of them AND together.
 
-Because JSON object members are unordered and duplicate names are not interoperable, a field can appear at most once per object. Two constraints on the same field that cannot be merged into one object go in an explicit `$and`.
+**A field appears at most once per object.** JSON object members are unordered and a duplicate name is rejected (§2.3), so one object holds at most one constraint per field, and one constraint object holds each operator at most once. This is the rule a program adding a clause to an existing filter has to apply. To add a constraint on a field the object already constrains, it merges the two into one constraint object, normalising a shorthand to `$eq` first (§4.7). Where the two name the same operator, or either carries `$unknownAs`, it puts them in an explicit `$and` instead. `$unknownAs` resolves the whole object it sits in (§4.6), so merging would extend it to the other constraint:
+
+```json
+{ "$and": [ { "age": { "$gt": 18 } }, { "age": { "$gt": 65 } } ] }
+```
 
 ### 4.5 Evaluation order
 
@@ -301,6 +334,16 @@ For a record with no `age`, the first is TRUE — the negation yields UNKNOWN, w
 
 `$unknownAs` is a no-op wherever UNKNOWN is unreachable — on `$exists`, which is total (§4.2). Implementations MUST accept it there rather than rejecting it, so that a generated schema need not special-case the field; it simply changes nothing. A generator MAY omit it from a field that can be neither absent nor null, for the same reason it omits `$exists` and `$isNull` there.
 
+### 4.7 The scalar shorthand and the canonical form
+
+A constraint is either a constraint object or a scalar: a string, a number, a boolean or `null`. A scalar is shorthand for equality, so `{"status": "open"}` is exactly `{"status": {"$eq": "open"}}`. Arrays and objects are excluded, so that `{"tags": ["a", "b"]}` cannot be read as either `$eq` or `$in`. Write the operator you mean.
+
+**The JSON type decides the form.** An object is a constraint object, and is valid or invalid as one. Anything else is a scalar. `{"address": {"city": "Athens"}}` is therefore a constraint object whose member `city` is not an operator, and is rejected with `malformed-query`. It is never an equality on an object value, which is written `{"address": {"$eq": {"city": "Athens"}}}`. The schema routes `Constraint` by type in the same way, so a validator reports the error of the form the value has, and not of both.
+
+**The shorthand is normalised before evaluation.** Normalising a filter replaces every scalar constraint with a constraint object holding `$eq` and that scalar: at the record's level, inside `$and`, `$or`, `$nor` and `$not`, and inside the filter of a `$some` or `$every`. §5 defines the operators over the normalised filter, and nothing in this specification gives the two forms different meanings. A component that inspects a filter instead of evaluating it MUST normalise it first, or treat both forms as the same constraint. Examples are an authorization check that a filter pins `tenantId` to one value, a cache key, and a query planner. A `pointer` (§8) locates a clause in the filter as the client wrote it, not in its normalised form.
+
+**The constraint object form is canonical.** A filter written by a program SHOULD use the constraint object form throughout: a client library, a query builder, or a model writing a tool's argument. A filter written by hand MAY use the shorthand, and an implementation MUST accept both. An implementation that returns a filter it has rewritten, such as one it echoes back or records, SHOULD return the canonical form. One target form spares a generator a choice that changes nothing. It also lets a program that merges clauses (§4.4) work on one shape.
+
 ## 5. Operator semantics
 
 Throughout, *the value* means the value the field path resolved to (§3.4). Unless stated otherwise, an operator applied to a path that resolved to nothing yields UNKNOWN.
@@ -313,7 +356,7 @@ A value of a **different JSON type is unequal, not unknown**: `$eq` is FALSE and
 
 `$eq: null` is TRUE when the value is `null` — it is the one comparison for which `null` is an operand rather than a cause of UNKNOWN. `$ne` is the negation of `$eq` under three-valued logic, so `{"a": {"$ne": 1}}` is UNKNOWN when `a` is absent. Add `$unknownAs: true` (§4.6) to match those records.
 
-The scalar shorthand `{"status": "open"}` is exactly `{"status": {"$eq": "open"}}`. It is available for strings, numbers, booleans and `null`. Arrays and objects are excluded so that `{"tags": ["a", "b"]}` cannot be read as either `$eq` or `$in`; write the operator you mean.
+The scalar shorthand `{"status": "open"}` is `$eq` written without its operator. §4.7 defines it, and this section is stated over the normalised form.
 
 ### 5.2 Ordering — `$gt`, `$gte`, `$lt`, `$lte`
 
@@ -325,7 +368,7 @@ Any other operand type, or a type mismatch between operand and value, yields UNK
 
 `{"$between": [lo, hi]}` is `value >= lo AND value <= hi` — **inclusive at both ends**. `$nbetween` is its negation under three-valued logic.
 
-Both bounds SHOULD be of the same type; if they are not, the result is UNKNOWN. If `lo > hi` the range is empty and the result is FALSE, not an error.
+Both bounds SHOULD be of the same type; if they are not, the result is UNKNOWN. If `lo > hi` the range is empty, which is not an error, and the result is FALSE for every value, including one that is absent, `null` or of another type. This is one of the cases §5 means by "unless stated otherwise": nothing lies in an empty range, so nothing has to be looked at. `{"weightKg": {"$nbetween": [20, 10]}}` therefore matches every record, one without `weightKg` included, and so does `$not` around the `$between`. A bound given as a field reference (§5.11) is compared per record. If it resolves to nothing, or to a value whose type differs from the other bound's, the range is not empty, and the result is UNKNOWN as above.
 
 ### 5.4 Sets — `$in`, `$nin`
 
@@ -339,7 +382,7 @@ Both bounds SHOULD be of the same type; if they are not, the result is UNKNOWN. 
 
 This differs from MongoDB, which overloads `$in`; the split is intentional, because overloading makes the meaning depend on data the validator cannot see. What v0.4.0 changed is that the element form now names its quantifier, so the two spellings can no longer be mistaken for variants of one operator.
 
-The list is a set: duplicate members are rejected by the schema, and order is not significant. Members are drawn from the same operand grammar as every other operator, so a `$field` reference or a `$literal` may appear among them.
+The list is a set: duplicate members are rejected by the schema, and order is not significant. Members are drawn from the same operand grammar as every other operator, so a `$field` reference or a `$literal` may appear among them where the `refs` profile is offered (§2.1, §5.11).
 
 ### 5.5 Pattern matching — `$like`, `$nlike`, `$ilike`, `$nilike`
 
@@ -487,7 +530,7 @@ An implementation MUST reject a filter that exceeds a limit with `query-too-comp
 
 For `$regex`, a linear-time engine (RE2, Rust `regex`, Go `regexp`) is strongly RECOMMENDED over a backtracking one. Where that is not available, `$regex` SHOULD be left out of the advertised profiles entirely, and clients directed to `$like`, whose worst case is bounded.
 
-Fields backed by unindexed storage are their own denial-of-service surface. An implementation SHOULD restrict expensive operators to indexed fields through its capability document rather than accepting them and timing out.
+Fields backed by unindexed storage are their own denial-of-service surface. An implementation SHOULD decline expensive operators on unindexed fields (§2.1) rather than accepting them and timing out.
 
 **Operands are attacker-controlled and MUST NOT be interpolated into a backend query.** A filter
 compiles to a query, and every operand in it came from the caller. An implementation MUST pass
@@ -512,7 +555,7 @@ A rejected filter MUST be answered with status `400 Bad Request`, and the respon
 | --- | --- |
 | `malformed-query` | The body does not conform to the schema: unknown operator, wrong operand type, structural error. |
 | `unknown-field` | The path is well-formed but this endpoint does not expose it. |
-| `unsupported-operator` | The operator is part of the language but not of this endpoint's profiles. |
+| `unsupported-operator` | The operator is part of the language but this endpoint does not accept it where it was written: it is not among the operators accepted on that path, or the logical operators accepted, which a capability document lists in `operators` and `logicalOperators` (§2.2). |
 | `invalid-operand` | The operator is supported but the operand is not usable: an uncompilable `$regex`, a malformed `$like` escape, a value outside the field's domain. |
 | `query-too-complex` | A limit from §7 was exceeded. |
 
@@ -536,11 +579,11 @@ Content-Type: application/problem+json
 
 An error SHOULD carry whatever the client needs to build a correct filter on its next attempt, not only a statement of what was wrong. The member names below are the RECOMMENDED ones; an API expressing these in its own envelope keeps the information and adapts the naming:
 
-- `unknown-field` SHOULD carry a **`queryableFields`** member listing the paths this endpoint does expose. Without it, a client that guessed one field name wrong has no way to converge except by guessing again.
-- `unsupported-operator` SHOULD name the endpoint's advertised profiles, as above.
+- `unknown-field` SHOULD carry a **`queryableFields`** member listing the paths this endpoint does expose. Without it, a client that guessed one field name wrong has no way to converge except by guessing again. Where the unknown path is inside a quantifier, the list is of the members its elements hold, written as they would be inside it: `["vaccine", "boosterDue"]`.
+- `unsupported-operator` SHOULD name the endpoint's advertised profiles, as above, and SHOULD carry an **`acceptedOperators`** member listing the operators accepted where the clause was written: those accepted on that path, or the logical operators accepted, for a logical operator. It is what tells a client with no capability document what it may write instead.
 - `invalid-operand` SHOULD carry an **`accepted`** member describing the field's domain — the `values`, `type` or `format` of §2.2 — whenever the operand was rejected for falling outside it.
 
-These members restate part of the capability document (§2.2) deliberately: a client that never fetched it can still recover in one round trip.
+These members restate part of the capability document (§2.2) deliberately: a client that never fetched it can still recover in one round trip. Where there is such a document, an HTTP response SHOULD also carry the `describedby` link to it (§2.2), so a client that is now willing to fetch it does not have to guess where it is.
 
 ```json
 {
@@ -555,9 +598,11 @@ These members restate part of the capability document (§2.2) deliberately: a cl
 
 A server MUST report the first error it finds rather than partially evaluating, and SHOULD report all of them when it can — a client fixing one clause at a time across round trips is a poor experience for a filter with a dozen clauses.
 
+**A filter in a tool call is answered by the tool.** Where a filter is an argument to a tool, as in the Model Context Protocol, a rejection SHOULD be the tool's result, marked as an error (`isError` in MCP) and carrying the condition and the `pointer` as above, rather than a protocol error, which a client need not show the model. Tool SDKs commonly validate arguments against the tool's input schema before the tool runs, and answer a rejected filter in their own words, with no condition and no pointer. A server SHOULD turn that validation off, or otherwise ensure that the rejection the client receives is the one this section describes, and validate the filter in the tool.
+
 ## 9. Versioning
 
-The schema's `$id` carries the version: `https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json`. Each release is published at its own URL under that namespace and, once published, is immutable. Consumers pin by `$id`.
+The schema's `$id` carries the version: `https://openpredicate.tech/schema/v0.8.0/open-predicate-schema.json`. Each release is published at its own URL under that namespace and, once published, is immutable. Consumers pin by `$id`.
 
 - **Patch** — documentation and description text only.
 - **Minor** — new optional operators or profiles. A filter valid under `v0.N` stays valid under `v0.N+1`.
@@ -570,6 +615,7 @@ Before `1.0.0` a minor release MAY break compatibility; each such break is recor
 - [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) / [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174) — requirement keywords
 - [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339) — date and time on the internet
 - [RFC 6901](https://www.rfc-editor.org/rfc/rfc6901) — JSON Pointer
+- [RFC 8288](https://www.rfc-editor.org/rfc/rfc8288) — Web Linking, and the `Link` header
 - [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) — Problem Details for HTTP APIs
 - [JSON Schema draft 2020-12](https://json-schema.org/draft/2020-12/release-notes)
 - [RFC 10008](https://www.rfc-editor.org/rfc/rfc10008) — the HTTP QUERY method
