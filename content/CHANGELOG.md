@@ -7,6 +7,270 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-15
+
+**The grammar moves to `v0.8.0`, and every open spec ambiguity is settled.** The new `$id` accepts
+exactly the filters `v0.4.0` did. `Constraint` is now routed by type, so a validator reports only
+the branch a value's type selects, and the scalar shorthand stays, as a normalisation step with the
+explicit form canonical
+([`decisions/0009`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0009-constraint-is-routed-by-type.md)).
+`v0.4.0` stays published.
+
+Conformance now depends on the operators an implementation chooses to implement. Every profile is
+optional, `core` included, provided what is accepted is implemented exactly and what is declined is
+rejected
+([`decisions/0011`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0011-conformance-does-not-require-core.md)).
+The capability document stays optional, with a known place for it when there is one
+([`decisions/0014`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0014-the-capability-document-is-optional.md)).
+An empty range is FALSE for every record
+([`decisions/0012`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0012-an-empty-range-is-false.md)),
+and exposing an array exposes its elements' members
+([`decisions/0013`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0013-an-array-exposes-its-elements.md)).
+Conformance vectors now cover every optional profile but `text`, and the runner can check an
+implementation that declines operators. The changes a caller can see are an empty `$nbetween`
+matching records that lack the field, and `unsupported-operator` meaning "not accepted here"; each
+entry below has its migration note.
+
+### Added
+
+- **Conformance vectors for every optional profile but `text`**
+  ([#45](https://github.com/OpenPredicate/open-predicate/issues/45)). `conformance/` now has
+  `strings.json`, `regex.json`, `ranges.json`, `types.json`, `collections.json` and `refs.json`
+  beside `core.json`: 47 vectors over the same ten records. Each operator in each profile is
+  exercised, which a test checks. 32 were lifted from `experiments/filter-to-sql`, with each answer
+  checked against the prose again. 15 were written for these files, among them `$nlike`, `$nilike`,
+  `$literal` and the cases where a non-string value must not be coerced. `text` has none, because
+  §5.12 leaves free-text matching to the server.
+- **Core vectors for array and object operands** (`s01` to `s05`). §5.1 makes equality
+  structural: member order is ignored, arrays compare element by element, and numbers by value.
+  No vector used an array or object operand, so an implementation could reject them and still
+  pass `core`, though §2.1 doesn't let an implementation accept part of `$eq`. `experiments/filter-to-sql` does reject them,
+  and now lists the five as known failures. open-predicate-python and
+  `examples/http-server` pass them.
+- **A collections vector for an UNKNOWN element under `$every`** (`w01`). §5.8 makes the
+  quantifiers two-valued over elements: an element whose condition is UNKNOWN does not satisfy
+  `$every`. No vector checked it. An implementation that let an UNKNOWN element through passed every
+  vector, as a mutation of the Python implementation
+  ([open-predicate-python](https://github.com/OpenPredicate/open-predicate-python)) showed.
+- **`conformance --profile <name>`** runs one profile's vectors. Without it, the runner still runs
+  `core`.
+- **`conformance --capabilities <file|url>`** checks rejections against the implementation's
+  capability document ([#61](https://github.com/OpenPredicate/open-predicate/issues/61),
+  [`decisions/0011`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0011-conformance-does-not-require-core.md)).
+  §2.1 lets an implementation decline any operator. With the document, a vector also passes when
+  the filter is rejected with `unsupported-operator` and a pointer to a clause the document
+  declines: an operator missing from that path's `operators`, a logical operator missing from
+  `logicalOperators`, or a scalar shorthand, as `$eq`. Any other rejection fails, and without the
+  document every rejection does. An answer is still checked against `expect`. The report says
+  whether the profile can be listed in `profiles`, which it can only when no vector passed by
+  rejection. The runner reads the condition and pointer from a thrown error's `type` and
+  `pointer`, or `problem.type` and `problem.pointer`, or from the body of a non-2xx response.
+  `runConformance(evaluate, suite, { capabilities })` takes the document, and `clausesOf(filter)`
+  lists the clauses it can be checked against. The JSON report gains `capabilities`, `rejected`
+  and `claimable`.
+- **The generator no longer requires `core`**
+  ([`decisions/0011`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0011-conformance-does-not-require-core.md)).
+  `--profiles strings` is accepted, and a narrowed `core` is warned about like any other narrowed
+  profile. Where the selection drops a logical operator, the capability document carries
+  `logicalOperators`. Otherwise the output is byte-identical.
+- **A search endpoint over HTTP**, in `examples/http-server/`: `POST /pets/search` as
+  `examples/openapi-3.1-post-search.yaml` describes it, on `node:http` with no framework. It
+  rejects duplicate member names (§2.3). It validates against the grammar and then the generated
+  schema, so each rejection gets its own §8 condition and pointer. It enforces the §7 limits, and
+  checks `$like` escapes (§5.5). Its in-memory evaluator passes every vector of the four profiles
+  `pet.filter.json` offers.
+- **The vector files are exported** as `@open-predicate/open-predicate/conformance/<profile>.json`,
+  so an implementation's own test suite can import them by name. Before, the package's `exports`
+  map listed only the schema and the generator. Bundlers and Vitest then refused the import, even
+  though the files were in the tarball. Found while adding an OpenPredicate search endpoint to a
+  starter template ([#31](https://github.com/OpenPredicate/open-predicate/issues/31)).
+
+
+- **An experiment that implements the specification from its prose alone**
+  ([#18](https://github.com/OpenPredicate/open-predicate/issues/18)). `experiments/prose-only`
+  gives a fresh agent only `SPEC.md` and a brief, asks for an evaluator and a record of every place
+  it had to interpret the text, and runs the evaluator against the conformance vectors. A recorded
+  run over §5.1–§5.4 passed all 38 core vectors. Of its 14 readings in those sections, one is a
+  real ambiguity (an empty `$between` range against an absent value, §5.3) and two are wording
+  gaps the schema or another section already settles. It also showed that no vector exercises a
+  profile other than `core`.
+
+- **The intent-to-filter schema arms, re-run with the schema intact**
+  ([#26](https://github.com/OpenPredicate/open-predicate/issues/26)). Claude Opus 5.5 subagents
+  stood in for a provider, through `experiments/intent-to-filter/subagent.mjs`. The generated schema
+  with `$defs` intact and a correct flattening each scored 90% ± 8 over 59 graded questions, and
+  failed on the same five. The run found that the September `jql-generated` arm was sent a
+  defective flattening, which stubbed every field's operands. That alone accounts for the 78% it
+  scores. `deref.mjs` gains `flattenAtRecursion()`, which stubs only real recursion. The September
+  figures for the schema arms measure a degraded delivery until they are re-run.
+
+### Changed
+
+- **The grammar moves to `v0.8.0`, which accepts the same filters and reports errors better**
+  ([#1](https://github.com/OpenPredicate/open-predicate/issues/1),
+  [`decisions/0009`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0009-constraint-is-routed-by-type.md), accepted).
+  The schema's `$id` is now `https://openpredicate.tech/schema/v0.8.0/open-predicate-schema.json`.
+  `Constraint` chose between a scalar and a constraint object with `anyOf`, so a validator reported
+  both branches: `{"address": {"city": "Athens"}}` was also told it `must be
+  string,number,boolean,null`. It now routes by type with `if`/`then`/`else`. 21 of the 28 invalid
+  fixtures lose an error from the branch their value's type rules out, and no fixture's verdict
+  changes. The generator does the same for each scalar field that keeps the shorthand.
+  `examples/http-server`, `examples/mcp-server` and the fuzzer read the new shape.
+  - **Migration:** none for filters. A server can move from `v0.4.0` to `v0.8.0` without telling
+    its clients, and `v0.4.0` stays published. Code that walks a generated filter schema and
+    expects `anyOf: [value, constraint]` on a scalar field reads `then` and `else` instead.
+- **The scalar shorthand is a normalisation step, and the explicit form is canonical**
+  ([#1](https://github.com/OpenPredicate/open-predicate/issues/1),
+  [`decisions/0009`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0009-constraint-is-routed-by-type.md), accepted).
+  A new §4.7 defines the shorthand, which §5.1 defined before. The JSON type decides whether a
+  constraint is a scalar or a constraint object. The shorthand is normalised to `$eq` before
+  evaluation, and a component that inspects a filter without evaluating it MUST normalise first or
+  treat both forms alike. A filter written by a program SHOULD use the explicit form. §4.4 now leads
+  with the rule that a field appears once per object, and says how a program merges a second
+  constraint into the first. Two constraints that name the same operator, or where either carries
+  `$unknownAs`, go in an explicit `$and`.
+- **The capability document has a known place, and stays optional**
+  ([#2](https://github.com/OpenPredicate/open-predicate/issues/2),
+  [`decisions/0014`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0014-the-capability-document-is-optional.md), accepted,
+  superseding [`decisions/0010`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0010-the-capability-document-is-required.md), withdrawn).
+  §2.2 still makes the document OPTIONAL, and says conformance never depends on it. An
+  implementation that publishes one SHOULD put it where a client finds it without being told. Over
+  HTTP that is `GET {collection}/capabilities`, or a URL named by a `describedby` link, or both,
+  and the link SHOULD be sent on §8's `400` responses too. An MCP server offers the document as a
+  resource and names it in the tool's `_meta` under `tech.openpredicate/capabilities`. The document
+  SHOULD be cacheable, with an `ETag` over HTTP. `examples/http-server` serves
+  `GET /pets/capabilities` with an `ETag` and a `describedby` link, `examples/mcp-server` serves
+  the document as a resource, and the OpenAPI examples describe the path.
+  - **Migration:** a document published anywhere else, such as a `capabilities` member on the
+    collection resource, SHOULD also be linked with `describedby` or served at the default path.
+    The grammar is unchanged.
+- **Exposing an array exposes its elements' members**
+  ([#57](https://github.com/OpenPredicate/open-predicate/issues/57),
+  [`decisions/0013`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0013-an-array-exposes-its-elements.md), accepted,
+  superseding [`decisions/0008`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0008-element-members-are-exposed-one-by-one.md), withdrawn).
+  §3.5 now says that exposing `vaccinations` also exposes `vaccine` inside
+  `{"vaccinations": {"$some": {"vaccine": …}}}`, at every depth. An array whose elements hold a
+  member the implementation keeps private accepts only `$size`, `$exists` and `$isNull`, and MUST
+  reject the quantifiers, `$hasAll` and equality there with `unsupported-operator`. §8's
+  `queryableFields` for an unknown path inside a quantifier lists the members the elements hold, as
+  they're written there. The generator follows: an array whose elements hold a member marked
+  `x-open-predicate: false`, or excluded, gets only those three operators, with a warning. It
+  offers whole-array equality on an array of objects only when every member of its elements is
+  described, and none on an object field. Every member of a vaccination is exposed, so the pet
+  example keeps `$some` and `$every` on `vaccinations`. The conformance runner's `--capabilities`
+  has no element entries to match, so a rejection inside `$some` or `$every` fails.
+  - **Migration:** an implementation that hid some element members while accepting `$some` on
+    the array must stop offering the quantifiers and equality there, or expose those members. The
+    grammar is unchanged.
+- **§5.3: an empty range is FALSE for every record**
+  ([#44](https://github.com/OpenPredicate/open-predicate/issues/44),
+  [`decisions/0012`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0012-an-empty-range-is-false.md), accepted,
+  superseding [`decisions/0005`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0005-empty-range-is-unknown-when-missing.md), withdrawn).
+  "If `lo > hi` the range is empty and the result is FALSE" could be read as overriding §5's rule
+  that an operator on a path that resolved to nothing is UNKNOWN, or as giving way to it. §5.3 now
+  says it overrides it: an empty range is FALSE whatever the value, absent, `null` or of another
+  type included, so `{"weightKg": {"$nbetween": [20, 10]}}` matches every record. A bound given as
+  a field reference is compared per record, and one that resolves to nothing leaves the result
+  UNKNOWN. Eight ranges vectors decide it, `q04` to `q11`, for `$between`, `$nbetween` and `$not`
+  around `$between`. `experiments/filter-to-sql` gains two cases with a `$field` bound, `c15` and
+  `c16`.
+  **Migration:** a caller's empty `$nbetween`, or `$not` around an empty `$between`, now matches
+  records that lack the field too; AND an `$exists` to keep them out. An implementation that
+  expands `$between` into `>=` and `<=` must test `lo > hi` first, as `experiments/filter-to-sql`
+  and `examples/http-server` now do. The grammar is unchanged.
+
+- **§2.3's duplicate-member rule binds the component that parses the filter, and §8 covers tool
+  calls** ([#63](https://github.com/OpenPredicate/open-predicate/issues/63),
+  [`decisions/0004`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0004-duplicate-members-behind-a-parsing-transport.md), accepted).
+  Over MCP, the JSON-RPC layer parses the message, and keeps the last of a repeated name, before
+  the tool sees the filter. No mainstream MCP SDK can report the duplicate, and
+  `examples/mcp-server` could not either. §2.3 now says that such a tool conforms without detecting
+  duplicates, provided it validates and evaluates the one value the transport parsed. §8 gains a
+  paragraph for filters in tool calls: return the rejection as the tool's result, marked as an
+  error, and turn off an SDK's own argument validation, whose rejection carries no condition and
+  no pointer. Spring AI's `validateToolInputs` is on by default and does exactly that
+  (open-predicate-java#5).
+  **Migration:** none for a caller. A tool behind a parsing transport that already rejected
+  duplicates still conforms. One that did not now conforms too, if it validates and evaluates the
+  same parsed value. The grammar and its `$id` are unchanged.
+- **§2.1: conformance no longer requires `core`**
+  ([#61](https://github.com/OpenPredicate/open-predicate/issues/61),
+  [`decisions/0011`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0011-conformance-does-not-require-core.md), accepted with amendments,
+  superseding [`0006`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0006-exists-on-stores-that-conflate-absent-and-null.md)).
+  §2.1 required `core` in full. Every profile is now optional, `core` included: conformance is
+  based on the operators an implementation chooses to implement. It may accept any subset of the
+  operators, per path, and conforms if it implements what it accepts exactly and rejects what it
+  declines with `unsupported-operator`. Where it publishes a capability document, the document
+  says which operators it accepts. A profile is still listed in `profiles` only where it is
+  implemented in full, `core` included. §2.2 gains `logicalOperators`, the logical operators an
+  endpoint accepts, absent meaning all four. §8's `unsupported-operator` now means the operator
+  isn't accepted where it was written, and SHOULD carry `acceptedOperators`, which is how a client
+  without a capability document learns what it may write. §4.2 is unchanged: `$exists` still tells
+  an absent field from a null one.
+  **Migration:** a client that assumed `core` on every conforming endpoint must read the capability
+  document, where there is one, or the `acceptedOperators` of a rejection. An implementation that
+  declines part of `core` conforms if it rejects what it declines and leaves `core` out of
+  `profiles`. One that implements `core` is unaffected. The grammar and its `$id` are unchanged.
+- **Two sentences clarified, with no change to any requirement**
+  ([#46](https://github.com/OpenPredicate/open-predicate/issues/46)). The equality row of the
+  §4.3 table now says that a `null` value is UNKNOWN rather than unequal, as §4.2 and §5.1
+  already did. §5.4 now says that a `$field` or `$literal` among `$in`'s members needs the
+  `refs` profile, as the generated schemas already enforced. Both readings had to be
+  reconstructed by the prose-only run.
+- **GOVERNANCE.md: correcting a factual status line is editorial**
+  ([#16](https://github.com/OpenPredicate/open-predicate/issues/16),
+  [`decisions/0007`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0007-governance-factual-corrections-are-editorial.md), accepted).
+  GOVERNANCE.md said there was "exactly one record" after a second had been merged, and fixing it
+  took a decision record, because every change to the document was normative. A correction to a
+  count or a list of what exists is now editorial. What the document requires, and the
+  maintainer list, are still normative. The stale sentence now points at `decisions/` and states no
+  count, which `tests/consistency.test.mjs` checks.
+  **Migration:** none.
+
+### Fixed
+
+- **The generator offered the scalar shorthand on a field without `$eq`.** With
+  `--drop-operators $eq`, or `--operators` leaving it out, a scalar field still took
+  `{"status": "open"}`, which is `$eq` written without its operator (§4.7). The schema then accepted
+  a filter the endpoint had declined. Such a field now takes the constraint object form only.
+
+- **The generator: defects found by porting it to Java**
+  ([#62](https://github.com/OpenPredicate/open-predicate/issues/62)). Each changes the output only
+  for the resource schemas it names; `examples/pet.filter.json` and `pet.capabilities.json` are
+  unchanged.
+  - **The capability document lists only the operators the schema accepts.** §2.2 makes
+    `operators` authoritative, but `$some` and `$every` stayed listed on an array whose element
+    filter couldn't be emitted (`--max-depth` reached, or no queryable element fields), and an
+    operator `x-open-predicate` named on a field that can't take it (`$some` on a scalar) was
+    listed and never emitted. Such an operator is now omitted from both, with a warning. So is
+    `$flags` without `$regex` beside it, and a field left with nothing to offer is left out.
+    `$hasAll` is emitted only on an array of scalars; on anything else it took any operand.
+  - **A generated schema no longer widens the grammar.** `x-open-predicate.operators` naming a
+    Filter-level operator or an operand (`$and`, `$field`) gave the field a member that accepted
+    any value, so `{"n": {"$and": 5}}` passed. Only the constraint object's operators are taken now.
+  - **A nullable enum is not widened.** For `type: ["string", "null"], enum: ["a", "b"]`, the
+    generator added `null` to the operand's enum, though the resource schema's enum can't hold it.
+    A closed domain that leaves out null is now not nullable: no `null` operand, no `$isNull`, and
+    no `nullable` in the capability document.
+  - **Smaller ones.** A failed element filter is tried, and warned about, once rather than twice. A
+    property named `__proto__` is a field like any other, `--include constructor` warns that it
+    wasn't found, and `--limits '{"constructor": 3}'` is refused. `descriptions: ""`, a config's
+    `maxDepth: true` and a non-integer `maxDepth` in the JS API are refused rather than read as
+    `none`, 1 and anything. A draft-3 `required: true` no longer throws.
+
+- **The reference compiler threw on `$in` with an array member.** It handed the array to SQLite as
+  a parameter, and the driver threw `TypeError` instead of the compiler answering. It now rejects the
+  member with `unsupported-operator`, as `$eq` already did for an array operand. Vector `s03`
+  found it.
+- **`experiments/intent-to-filter/report.mjs` could not grade any run.** Its differential database
+  registered the compiler's regex function under the name it had before the 0.6.0 rename, so the
+  first graded `$regex` filter threw. The function is registered as `op_regex` now.
+- **The reference compiler matched `$ne` against a field reference that resolved to nothing.**
+  `{"weightKg": {"$ne": {"$field": "shelter.capacity"}}}` selected a record with no
+  `shelter.capacity`, where §5.11 makes the comparison UNKNOWN. Equality between two fields now
+  yields UNKNOWN when either side is absent or null. The new `refs` vectors found it. Only
+  `experiments/filter-to-sql` changes, and nothing published depended on it.
+
 ## [0.7.0] — 2026-12-12
 
 **Two requirements stated, and the tools to check an implementation against them.** Operands MUST
@@ -838,6 +1102,7 @@ Initial research draft: `$and`, `$or`, `$not` over eight leaf condition types
 (`$eq`, `$ne`, `$in`, `$nin`, `$like`, `$nlike`, `$gt`/`$gte`/`$lt`/`$lte`/`$between`, `$isnull`),
 laid out as an OpenAPI `components.schemas` fragment.
 
+[0.8.0]: https://github.com/OpenPredicate/open-predicate/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/OpenPredicate/open-predicate/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/OpenPredicate/open-predicate/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/OpenPredicate/open-predicate/compare/v0.6.0...v0.6.1
