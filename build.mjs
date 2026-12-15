@@ -212,10 +212,10 @@ async function buildOperators(schema) {
     <div class="callout">
       <h2>What a profile is for</h2>
       <p>
-        A <strong>profile</strong> is the unit a server advertises. <code>core</code> is required of
-        every implementation; the rest are optional, and a server states which it serves. Accepting
-        part of a profile is permitted — advertising it in that case is not. An operator outside the
-        advertised set earns an
+        A <strong>profile</strong> is the unit a server advertises. Every profile is optional,
+        <code>core</code> included: a server implements the operators it accepts exactly, and lists a
+        profile only when it accepts all of it. Accepting part of a profile is permitted — advertising
+        it in that case is not. An operator the server does not accept where it was written earns an
         <a href="/problems/unsupported-operator/"><code>unsupported-operator</code></a>, not a
         silent wrong answer.
       </p>
@@ -305,7 +305,7 @@ async function buildPlayground() {
       <p>
         It tells you whether a filter is <strong>well-formed</strong> — valid against the grammar.
         It cannot tell you whether a particular endpoint will serve it, because that depends on the
-        <a href="/operators/">profiles</a> that endpoint advertises and the paths it exposes. Those
+        <a href="/operators/">operators</a> that endpoint accepts on each path and the paths it exposes. Those
         produce <a href="/problems/unsupported-operator/"><code>unsupported-operator</code></a> and
         <a href="/problems/unknown-field/"><code>unknown-field</code></a>, which no generic
         validator can predict.
